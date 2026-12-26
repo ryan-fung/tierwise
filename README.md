@@ -286,6 +286,7 @@ Your UI can expose these actions when needed:
 | --- | --- |
 | `session.undo(steps)` | Removes the last `steps` comparison events. Returns `false` when there is nothing to undo. |
 | `session.skipPair(a, b)` | Stops asking about a pair and marks that pair as resolved. |
+| `session.unskipPair(a, b)` | Restores a previously skipped pair (order-independent, idempotent). |
 | `session.excludeItem(id)` | Removes an item from matchmaking, rankings, convergence, and tiers. |
 | `session.includeItem(id)` | Restores an excluded item. |
 | `session.assignBucket(id, bucket)` | Moves one item to a bucket or to `null`. |
@@ -294,7 +295,7 @@ Your UI can expose these actions when needed:
 | `session.removeItem(id)` | Removes an item and any history or skips that refer to it. |
 | `session.reconfigure(partialConfig)` | Changes settings and replays the existing history. |
 
-`undo()` affects comparison history only. Bucket assignments, skipped pairs, and excluded items remain part of the current snapshot state.
+`undo()` affects comparison history only so `SessionSnapshot` v1 stays deterministic across save/restore. Apps that want a single Undo button across comparisons, skips, and exclusions can keep a small UI action stack and call `undo()`, `unskipPair(a, b)`, or `includeItem(id)`.
 
 `recordComparison()` accepts repeated pairs when needed. A pair is no longer offered after a tie, a skip, or the configured repeat limit.
 
@@ -324,6 +325,17 @@ The default choices and weights are:
 | `tie` | 0.5 | 0.8 |
 | `b_slight` | 0.0 | 0.7 |
 | `b_lot` | 0.0 | 1.8 |
+
+For apps using a 3-choice binary UI (`A`, `Tie`, `B`) without a slight/lot split, pass the exported `BINARY_CHOICES` constant (`a: { scoreA: 1.0, weight: 1.0 }`, `tie: { scoreA: 0.5, weight: 0.7 }`, `b: { scoreA: 0.0, weight: 1.0 }`):
+
+```ts
+import { BINARY_CHOICES, mergeConfig, presets, RankingSession } from "duelsort";
+
+const session = new RankingSession({
+  items: ["player-1", "player-2", "player-3"],
+  config: mergeConfig(presets.largePlaylist, { choices: BINARY_CHOICES }),
+});
+```
 
 The default rating model is graded Bradley-Terry. It stores a strength value `mu` and an uncertainty value `sigma` for each item. A strong win moves `mu` more than a slight win. Each comparison also reduces `sigma`, but `sigma` never drops below `minSigma`.
 

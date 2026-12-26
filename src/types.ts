@@ -24,6 +24,8 @@ export type ChoiceWeights = Record<string, ChoiceWeight>;
 
 export type BuiltInChoice = "a_lot" | "a_slight" | "tie" | "b_slight" | "b_lot";
 
+export type BinaryChoice = "a" | "tie" | "b";
+
 /** Any choice name; built-ins are always available and custom names come from config.choices. */
 export type Choice = string;
 

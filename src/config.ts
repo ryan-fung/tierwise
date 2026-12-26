@@ -1,5 +1,6 @@
 import { ValidationError } from "./errors.js";
 import type {
+  BinaryChoice,
   BucketingConfig,
   ChoiceWeight,
   ChoiceWeights,
@@ -18,6 +19,13 @@ export const BUILT_IN_CHOICES: Readonly<ChoiceWeights> = {
   b_slight: { scoreA: 0.0, weight: 0.7 },
   b_lot: { scoreA: 0.0, weight: 1.8 },
 };
+
+/** Tuned three-choice preset (A / Tie / B) for apps without slight/lot grading. */
+export const BINARY_CHOICES: Readonly<Record<BinaryChoice, ChoiceWeight>> = deepFreeze({
+  a: { scoreA: 1.0, weight: 1.0 },
+  tie: { scoreA: 0.5, weight: 0.7 },
+  b: { scoreA: 0.0, weight: 1.0 },
+});
 
 const DEFAULT_BUCKET_ORDER = ["S", "A", "B", "C", "D"] as const;
 const INITIAL_SIGMA = 25 / 3;
