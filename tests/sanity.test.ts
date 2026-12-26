@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { RankingConfig } from "../src/index.js";
-import { presets, RankingSession, Rng } from "../src/index.js";
+import type { BinaryChoice, RankingConfig } from "../src/index.js";
+import { BINARY_CHOICES, mergeConfig, presets, RankingSession, Rng } from "../src/index.js";
 
 const ITEM_COUNT = 15;
 const ITEM_GAP = 4;
@@ -165,5 +165,83 @@ describe("fast seeded synthetic-voter sanity check", () => {
     // Keep both deterministic runs visible in test output for regression triage.
     expect(active.comparisons).toBeGreaterThan(0);
     expect(random.converged).toBe(true);
+  });
+
+  it("converges cleanly with BINARY_CHOICES on quickAlbum", () => {
+    const config = mergeConfig(presets.quickAlbum, { choices: BINARY_CHOICES });
+    const session = new RankingSession({ seed: SESSION_SEED, items, config });
+    const voter = new Rng(VOTER_SEED);
+    let comparisons = 0;
+
+    while (!session.getConvergence().isConverged) {
+      const pair = session.nextPair();
+      if (pair === null) {
+        break;
+      }
+      const skillA = trueSkill.get(pair.a) ?? 0;
+      const skillB = trueSkill.get(pair.b) ?? 0;
+      const noise = (voter.next() + voter.next() + voter.next() + voter.next() - 2) * VOTER_NOISE;
+      const diff = skillA - skillB + noise;
+      const choice: BinaryChoice = Math.abs(diff) < TIE_BAND ? "tie" : diff > 0 ? "a" : "b";
+      session.recordComparison(pair.a, pair.b, choice);
+      comparisons += 1;
+      expect(comparisons).toBeLessThanOrEqual(500);
+    }
+
+    expect(session.getConvergence().isConverged).toBe(true);
+    const ranking = session.getRanking().map((row) => row.id);
+    expect(kendallTau(items, ranking)).toBeGreaterThanOrEqual(0.85);
+  });
+
+  it("ranks unbucketed largePlaylist sessions with BINARY_CHOICES and mid-session add/exclude", () => {
+    const count = 40;
+    const pool = Array.from(
+      { length: count },
+      (_, index) => `player-${String(index + 1).padStart(3, "0")}`,
+    );
+    const skill = new Map(pool.map((id, index) => [id, (count - 1 - index) * (40 / count)]));
+    const config = mergeConfig(presets.largePlaylist, { choices: BINARY_CHOICES });
+    const session = new RankingSession({ seed: 42, items: pool, config });
+    const voter = new Rng(1042);
+
+    const excludedIds = [pool[2] as string, pool[20] as string, pool[count - 2] as string];
+    const totalSteps = count * 5;
+    for (let step = 1; step <= totalSteps; step += 1) {
+      const pair = session.nextPair();
+      if (pair === null) {
+        break;
+      }
+      const noise = (voter.next() + voter.next() + voter.next() + voter.next() - 2) * 2.5;
+      const diff = (skill.get(pair.a) ?? 0) - (skill.get(pair.b) ?? 0) + noise;
+      const choice: BinaryChoice = Math.abs(diff) < 0.8 ? "tie" : diff > 0 ? "a" : "b";
+      session.recordComparison(pair.a, pair.b, choice);
+
+      if (step === count * 2) {
+        for (const id of excludedIds) {
+          session.excludeItem(id);
+        }
+        skill.set("new-top", 44);
+        skill.set("new-mid", 20);
+        skill.set("new-bot", -4);
+        session.addItem("new-top", null);
+        session.addItem("new-mid", null);
+        session.addItem("new-bot", null);
+      }
+    }
+
+    const ranking = session.getRanking();
+    const rankedIds = ranking.map((row) => row.id);
+    for (const id of excludedIds) {
+      expect(rankedIds).not.toContain(id);
+    }
+    for (const row of ranking) {
+      expect(row.bucket).toBeNull();
+      expect(row.comparisons).toBeGreaterThanOrEqual(1);
+    }
+
+    const activeRef = [...rankedIds].sort((a, b) => (skill.get(b) ?? 0) - (skill.get(a) ?? 0));
+    expect(kendallTau(activeRef, rankedIds)).toBeGreaterThanOrEqual(0.85);
+    expect(rankedIds.indexOf("new-top")).toBeLessThan(5);
+    expect(rankedIds.indexOf("new-bot")).toBeGreaterThan(rankedIds.length - 6);
   });
 });

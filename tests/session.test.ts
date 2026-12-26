@@ -225,6 +225,37 @@ describe("comparisons, skips, and undo", () => {
     expectValidationError(() => session.skipPair("a", "x"));
   });
 
+  it("unskips pairs regardless of order, restores matchmaking and convergence, and validates inputs", () => {
+    const two = new RankingSession({ items: ["a", "b"] });
+    two.skipPair("a", "b");
+    expect(two.serialize().skippedPairs).toEqual([["a", "b"]]);
+    expect(two.nextPair()).toBeNull();
+    expect(two.getConvergence().resolvedAdjacentPairs).toBe(1);
+
+    two.unskipPair("b", "a");
+    expect(two.serialize().skippedPairs).toEqual([]);
+    expect(two.nextPair()).toEqual({ a: "a", b: "b" });
+    expect(two.getConvergence().resolvedAdjacentPairs).toBe(0);
+
+    // Idempotent when pair is not skipped.
+    two.unskipPair("a", "b");
+    expect(two.serialize().skippedPairs).toEqual([]);
+
+    const three = new RankingSession({ items: ["a", "b", "c"] });
+    three.skipPair("a", "b");
+    three.skipPair("b", "c");
+    three.unskipPair("b", "a");
+    expect(three.serialize().skippedPairs).toEqual([["b", "c"]]);
+    const restored = RankingSession.deserialize(
+      JSON.parse(JSON.stringify(three.serialize())) as unknown,
+    );
+    expect(restored.serialize().skippedPairs).toEqual([["b", "c"]]);
+
+    expectValidationError(() => three.unskipPair("a", "a"));
+    expectValidationError(() => three.unskipPair("x", "a"));
+    expectValidationError(() => three.unskipPair("a", "x"));
+  });
+
   it("undoes comparison history in steps and handles empty history", () => {
     const session = new RankingSession({ items: ["a", "b", "c"] });
     expect(session.undo()).toBe(false);

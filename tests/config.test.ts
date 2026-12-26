@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  BINARY_CHOICES,
   cloneConfig,
   defaultConfig,
+  mergeConfig,
   presets,
   resolveConfig,
   ValidationError,
@@ -132,6 +134,25 @@ describe("configuration", () => {
     const resolved = resolveConfig();
     expect(validateConfig(resolved)).toEqual(resolved);
     expect(BUILT_IN_CHOICE_KEYS).toEqual(["a_lot", "a_slight", "tie", "b_slight", "b_lot"]);
+  });
+
+  it("exports frozen BINARY_CHOICES and merges cleanly with presets", () => {
+    expect(BINARY_CHOICES).toEqual({
+      a: { scoreA: 1.0, weight: 1.0 },
+      tie: { scoreA: 0.5, weight: 0.7 },
+      b: { scoreA: 0.0, weight: 1.0 },
+    });
+    expect(Object.isFrozen(BINARY_CHOICES)).toBe(true);
+    expect(Object.isFrozen(BINARY_CHOICES.a)).toBe(true);
+    expect(() => {
+      (BINARY_CHOICES.a as { weight: number }).weight = 2;
+    }).toThrow(TypeError);
+
+    const merged = mergeConfig(presets.largePlaylist, { choices: BINARY_CHOICES });
+    expect(merged.choices.a).toEqual({ scoreA: 1.0, weight: 1.0 });
+    expect(merged.choices.tie).toEqual({ scoreA: 0.5, weight: 0.7 });
+    expect(merged.choices.b).toEqual({ scoreA: 0.0, weight: 1.0 });
+    expect(validateConfig(merged)).toEqual(merged);
   });
 });
 

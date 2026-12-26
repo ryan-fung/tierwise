@@ -1,6 +1,7 @@
 export type { BucketPrior } from "./bucketing/seeder.js";
 export { bucketPriorMu, seedBucketPriors } from "./bucketing/seeder.js";
 export {
+  BINARY_CHOICES,
   BUILT_IN_CHOICES,
   cloneConfig,
   defaultConfig,

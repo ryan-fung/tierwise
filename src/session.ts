@@ -460,6 +460,20 @@ export class RankingSession {
     }
   }
 
+  unskipPair(a: ItemId, b: ItemId): void {
+    this.assertKnownItem(a);
+    this.assertKnownItem(b);
+    if (a === b) {
+      throw new ValidationError(`Cannot unskip item "${a}" against itself`);
+    }
+    const key = pairKey(a, b);
+    if (this._skippedPairs.some(([first, second]) => pairKey(first, second) === key)) {
+      this._skippedPairs = this._skippedPairs.filter(
+        ([first, second]) => pairKey(first, second) !== key,
+      );
+    }
+  }
+
   undo(steps = 1): boolean {
     if (typeof steps !== "number" || !Number.isInteger(steps) || steps < 1) {
       return false;
